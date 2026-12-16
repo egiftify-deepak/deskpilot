@@ -16,8 +16,9 @@ Windows UI Automation fast path, and it pauses the moment you touch the mouse.
 - **Browser sign-in** — connect Claude or ChatGPT by signing in in your browser; API keys
   also work.
 - **Command bar** — `Ctrl+Alt+Space` opens a floating box; type a task and press Enter.
-- **Push-to-talk** — hold `Ctrl+Alt+V`, speak, release. Speech is recognised locally with
-  Whisper; audio never leaves your PC and is never saved.
+- **Push-to-talk** — hold `Ctrl+Alt+V`, speak, release (turn it on in Settings). Speech is
+  recognised locally with Whisper; audio never leaves your PC and is never saved. The first
+  time, DeskPilot downloads the speech model (about 150 MB).
 - **Live status bubble** — shows what DeskPilot is doing and why. It is hidden from
   screenshots, so Claude never sees or clicks it.
 - **Take over any time** — move the mouse, click or type and DeskPilot pauses and hands
@@ -76,9 +77,12 @@ Confirmations and hand-overs are asked in the terminal.
 ### Build a single .exe
 
 ```powershell
-.\build.ps1          # dist\DeskPilot.exe
-.\build.ps1 -Voice   # also bundles push-to-talk (much larger)
+.\build.ps1            # dist\DeskPilot.exe, with push-to-talk
+.\build.ps1 -NoVoice   # smaller build without voice
 ```
+
+To check that a build's voice libraries load (no microphone or download needed):
+`DeskPilot.exe --voice-check report.json` writes a JSON report.
 
 ## Using it
 

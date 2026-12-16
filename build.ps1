@@ -1,7 +1,8 @@
 # Builds dist\DeskPilot.exe (one file, no console window).
-# Usage:  .\build.ps1            core app
-#         .\build.ps1 -Voice     also bundle push-to-talk (much larger download)
-param([switch]$Voice)
+# Usage:  .\build.ps1            full app, with push-to-talk voice
+#         .\build.ps1 -NoVoice   smaller build without voice
+param([switch]$NoVoice)
+$Voice = -not $NoVoice
 
 $ErrorActionPreference = "Continue"
 function Assert-Ok($step) { if ($LASTEXITCODE -ne 0) { Write-Error "$step failed (exit $LASTEXITCODE)"; exit $LASTEXITCODE } }
@@ -25,8 +26,10 @@ $pyiArgs = @(
     "--hidden-import", "keyring.backends.Windows"
 )
 if ($Voice) {
-    $pyiArgs += @("--collect-all", "faster_whisper", "--collect-all", "ctranslate2", "--collect-all", "sounddevice",
-               "--hidden-import", "pyttsx3.drivers.sapi5")
+    $pyiArgs += @("--collect-all", "faster_whisper", "--collect-all", "ctranslate2",
+               "--collect-all", "onnxruntime", "--collect-all", "sounddevice", "--collect-all", "_sounddevice_data",
+               "--collect-all", "tokenizers", "--collect-all", "av",
+               "--collect-submodules", "pyttsx3", "--hidden-import", "pyttsx3.drivers.sapi5")
 } else {
     $pyiArgs += @("--exclude-module", "faster_whisper", "--exclude-module", "ctranslate2",
                "--exclude-module", "sounddevice", "--exclude-module", "pyttsx3")

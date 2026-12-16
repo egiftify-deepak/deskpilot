@@ -279,7 +279,9 @@ class Controller(QObject):
         if not self.voice.recording:
             return
         self._transcribing = True
-        self.bar.set_listening(False, "Transcribing…")
+        self.bar.set_listening(False, "Transcribing…" if self.voice.model_ready else
+                               "Transcribing… The first time, DeskPilot downloads the speech model "
+                               "(about 150 MB), so this takes a little longer.")
 
         def work():
             try:

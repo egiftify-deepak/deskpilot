@@ -84,7 +84,18 @@ def main() -> int:
     parser.add_argument("--task", help="Run one task in this console instead of starting the tray app.")
     parser.add_argument("--provider", choices=list(PROVIDERS), help="local (free), claude or openai (ChatGPT) for this run.")
     parser.add_argument("--mode", choices=list(MODES), help="Claude mode for this run.")
+    parser.add_argument("--voice-check", metavar="REPORT.json",
+                        help="Check that the voice libraries load, write a JSON report, and exit.")
     args = parser.parse_args()
+    if args.voice_check:
+        import json
+
+        from .voice import voice_check
+
+        report = voice_check()
+        with open(args.voice_check, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=2)
+        return 0 if report["ok"] else 1
     if not args.task:
         from .app import main as app_main
 

@@ -37,8 +37,20 @@ class VoiceInput:
         return True
 
     def preload(self) -> None:
-        """Load the Whisper model in the background so the first command is quick."""
-        threading.Thread(target=self._load_model, name="deskpilot-whisper-load", daemon=True).start()
+        """Load the Whisper model in the background so the first command is quick.
+        The first time, this downloads it (base.en is about 150 MB) to the Hugging Face cache."""
+
+        def load():
+            try:
+                self._load_model()
+            except Exception as exc:
+                log.warning("Couldn't load the speech model yet: %s", exc)
+
+        threading.Thread(target=load, name="deskpilot-whisper-load", daemon=True).start()
+
+    @property
+    def model_ready(self) -> bool:
+        return self._model is not None
 
     def _load_model(self):
         with self._model_lock:
@@ -107,3 +119,53 @@ def speak(text: str) -> None:
             log.warning("Text to speech failed: %s", exc)
 
     threading.Thread(target=run, name="deskpilot-tts", daemon=True).start()
+
+
+def voice_check() -> dict:
+    """Loads every voice library without recording or downloading anything. For diagnostics
+    (`deskpilot --voice-check report.json`) and for checking a packaged build."""
+    report: dict = {}
+
+    def attempt(name, fn):
+        try:
+            report[name] = {"ok": True, "detail": fn()}
+        except Exception as exc:
+            report[name] = {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+
+    def microphone():
+        import sounddevice as sd
+
+        inputs = [d for d in sd.query_devices() if d["max_input_channels"] > 0]
+        return f"{sd.get_portaudio_version()[1]}; {len(inputs)} input devices"
+
+    def recognizer():
+        import ctranslate2
+        import faster_whisper
+
+        return f"faster-whisper {faster_whisper.__version__}, ctranslate2 {ctranslate2.__version__}"
+
+    def voice_activity():
+        import os
+
+        import faster_whisper
+        import onnxruntime
+
+        assets = os.path.join(os.path.dirname(faster_whisper.__file__), "assets")
+        models = [f for f in os.listdir(assets) if f.endswith(".onnx")]
+        if not models:
+            raise FileNotFoundError("silero VAD model missing")
+        return f"onnxruntime {onnxruntime.__version__}; {models[0]}"
+
+    def speech_output():
+        import pyttsx3
+
+        engine = pyttsx3.init()
+        voices = engine.getProperty("voices") or []
+        return f"{len(voices)} Windows voices"
+
+    attempt("microphone", microphone)
+    attempt("recognizer", recognizer)
+    attempt("voice_activity", voice_activity)
+    attempt("speech_output", speech_output)
+    report["ok"] = all(v["ok"] for v in report.values() if isinstance(v, dict))
+    return report
