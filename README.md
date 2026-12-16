@@ -2,17 +2,19 @@
 
 Control your Windows PC by voice or text. Press a shortcut, say or type what you want —
 *"open last week's sales export and email it to Priya"* — and DeskPilot does it on your
-desktop while you watch. Choose **Claude** (Anthropic) or **ChatGPT** (OpenAI) as the AI,
-with your own API key for either. It adds a Windows UI Automation fast path, and it pauses
-the moment you touch the mouse.
+desktop while you watch. It runs **free on a local model** by default, or you can connect
+**Claude** or **ChatGPT** by signing in with your browser (or with an API key). It adds a
+Windows UI Automation fast path, and it pauses the moment you touch the mouse.
 
 > DeskPilot drives your **real** mouse and keyboard in your signed-in session. Read
 > [Safety](#safety) before you use it, and start with low-stakes tasks.
 
 ## Features
 
-- **Claude or ChatGPT** — pick the provider in Settings or from the tray menu, and save an
-  API key for one or both. Each task uses the provider selected when it starts.
+- **Free local model, Claude or ChatGPT** — pick the provider in Settings or from the tray
+  menu. Each task uses the provider selected when it starts.
+- **Browser sign-in** — connect Claude or ChatGPT by signing in in your browser; API keys
+  also work.
 - **Command bar** — `Ctrl+Alt+Space` opens a floating box; type a task and press Enter.
 - **Push-to-talk** — hold `Ctrl+Alt+V`, speak, release. Speech is recognised locally with
   Whisper; audio never leaves your PC and is never saved.
@@ -35,11 +37,15 @@ the moment you touch the mouse.
 
 - Windows 10 (2004 or later) or Windows 11
 - Python 3.11+ (to run from source) — or the prebuilt `DeskPilot.exe`
-- An API key for the provider you choose. Usage is billed to that account.
-  - **Claude:** a key from the [Claude Console](https://platform.claude.com/), or run
-    `ant auth login` once (DeskPilot then picks up that sign-in automatically).
-  - **ChatGPT:** an OpenAI API key from the [OpenAI platform](https://platform.openai.com/api-keys).
-    A ChatGPT Plus or Pro subscription doesn't include API access; the API is billed separately.
+- One of these:
+  - **Free (default):** [Ollama](https://ollama.com/download) and a vision model (Settings →
+    Download model fetches `qwen3-vl:8b`, about 6 GB). About 8 GB of free memory; a GPU makes
+    it much faster.
+  - **Claude:** a [Claude Console](https://platform.claude.com/) account. Sign in with your
+    browser (needs Anthropic's [`ant` tool](https://github.com/anthropics/anthropic-cli/releases)
+    on your PATH) or paste an API key. Usage is billed to that account.
+  - **ChatGPT:** a ChatGPT Plus or Pro plan, using **Sign in with ChatGPT**, or an OpenAI API
+    key from the [OpenAI platform](https://platform.openai.com/api-keys) (billed separately).
 
 ## Install and run
 
@@ -52,12 +58,15 @@ py -3 -m venv .venv
 .venv\Scripts\deskpilot                   # starts in the system tray
 ```
 
-On first start DeskPilot asks for your API key. Keys are stored in **Windows Credential
-Manager**, never in a file. You can instead set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+On first start DeskPilot opens Settings so you can choose and set up a provider. API keys
+are stored in **Windows Credential Manager**; the ChatGPT sign-in is stored in a file
+encrypted with Windows DPAPI; the Claude sign-in is kept by Anthropic's `ant` tool. You can
+also set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
 
 ### One task from a terminal
 
 ```powershell
+.venv\Scripts\deskpilot-cli --task "Open Notepad and type hello" --provider local
 .venv\Scripts\deskpilot-cli --task "Open Notepad and type hello" --provider claude --mode fast
 .venv\Scripts\deskpilot-cli --task "Open Notepad and type hello" --provider openai
 ```
@@ -81,19 +90,30 @@ Confirmations and hand-overs are asked in the terminal.
 | Take over | Just move the mouse or type |
 | Stop | `Esc` twice, or the bubble's Stop button |
 
-Tray menu: **New task**, **Stop task**, **AI provider** (Claude or ChatGPT), **Session log**,
+Tray menu: **New task**, **Stop task**, **AI provider** (Local, Claude or ChatGPT), **Session log**,
 **Settings**, **Quit**.
 
 ### Providers
 
-| Provider | How DeskPilot uses it |
-|---|---|
-| Claude (default) | Claude's computer toolset (`computer_toolset_20260801`) with the modes below |
-| ChatGPT | OpenAI's computer tool in the Responses API, with the model set in Settings (default `gpt-6.2-sol`) |
+| Provider | Connect with | How DeskPilot uses it |
+|---|---|---|
+| Local model (default, free) | Nothing: runs in Ollama on this PC | DeskPilot's own computer tools over Ollama's chat API; default model `qwen3-vl:8b` |
+| Claude | Browser sign-in (`ant auth login`) or API key | Claude's computer toolset (`computer_toolset_20260801`) with the modes below |
+| ChatGPT | Sign in with ChatGPT (Plus/Pro plan) | DeskPilot's own computer tools (OpenAI doesn't allow its computer tool on plans) |
+| ChatGPT | OpenAI API key | OpenAI's computer tool in the Responses API |
 
-Both providers use the same take-over, confirmation and hand-over safety features. For
-ChatGPT, safety checks that OpenAI attaches to an action are shown to you and the action
-runs only if you allow it.
+All providers use the same take-over, confirmation and hand-over safety features. With an
+OpenAI API key, safety checks that OpenAI attaches to an action are shown to you and the
+action runs only if you allow it.
+
+**About the free local model:** it's private and costs nothing, but it is slower and makes
+more mistakes than Claude or ChatGPT. It works best on short, simple tasks in apps whose
+controls Windows can name (it clicks controls by name through UI Automation where it can).
+Qwen3-VL gives screen positions on a 0–1000 scale; if you use a model that gives pixels,
+change **Positions** in Settings.
+
+**About Sign in with ChatGPT:** requests count against your ChatGPT plan's limits for
+third-party apps, which OpenAI sets. OpenAI may limit which accounts and models can use it.
 
 ### Claude modes (Settings)
 
@@ -144,7 +164,9 @@ in the current task. Nothing is sent when no task is running.
 |---|---|
 | `agent.py` | Claude loop: request → run every tool call in order → return results with `toolset_name` |
 | `openai_agent.py` | ChatGPT loop: run each `computer_call`'s actions in order → reply with a screenshot |
-| `factory.py` | Builds the agent for the selected provider; plain-language API errors |
+| `function_agent.py` | Function-calling loop for the local model and ChatGPT sign-in (Ollama and plan backends) |
+| `chatgpt_auth.py`, `claude_auth.py`, `local_models.py` | Sign in with ChatGPT (PKCE), Claude sign-in via `ant`, Ollama checks and downloads |
+| `factory.py` | Builds the agent for the selected provider; readiness checks; plain-language errors |
 | `executor.py` | The 17 computer actions (click, type, key, scroll, drag, zoom, screenshot, …) |
 | `screen.py` | Primary-monitor capture, sized to Claude's image limits; coordinate mapping |
 | `uia.py` | UI Automation: named controls of the foreground window |
@@ -169,7 +191,7 @@ in the current task. Nothing is sent when no task is running.
 .venv\Scripts\python -m pytest
 ```
 
-The tests cover both agent loops (with a scripted API), key parsing, coordinate mapping,
+The tests cover all three agent loops (with scripted APIs), the ChatGPT sign-in flow, key parsing, coordinate mapping,
 the confirmation check, pause/stop control and settings. They don't call the API or move
 the mouse.
 

@@ -11,9 +11,9 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 
 from . import winapi
 from .agent import RunResult
-from .config import PROVIDERS, Settings, has_credentials
+from .config import PROVIDERS, Settings
 from .control import RunControl
-from .factory import run_with_friendly_errors
+from .factory import readiness_problem, run_with_friendly_errors
 from .hotkeys import DEFAULT_LABELS, VK_P, VK_SPACE, VK_V, Hotkey, HotkeyThread
 from .safety import SafetyMonitor
 from .ui import theme
@@ -80,7 +80,10 @@ class Controller(QObject):
     def __init__(self, app: QApplication):
         super().__init__()
         self.app = app
+        self._first_run = not Settings.path().exists()
         self.settings = Settings.load()
+        if self._first_run:
+            self.settings.save()  # also fixes this PC's ChatGPT sign-in host ID
         self.control: RunControl | None = None
         self.worker: threading.Thread | None = None
         self._confirm_event: threading.Event | None = None
@@ -154,7 +157,7 @@ class Controller(QObject):
             self.tray.showMessage("DeskPilot is ready", f"Press {DEFAULT_LABELS['command']} and tell it what to do.")
         if self.settings.voice_enabled and VoiceInput.available():
             self.voice.preload()
-        if not has_credentials(self.settings.provider):
+        if self._first_run:
             self.open_settings(first_run=True)
 
     def quit(self) -> None:
@@ -177,12 +180,6 @@ class Controller(QObject):
     def start_task(self, task: str) -> None:
         if self.running:
             return
-        # Claude can also sign in through `ant auth login`, which this check can't see.
-        if self.settings.provider == "openai" and not has_credentials("openai"):
-            self.tray.showMessage("DeskPilot", f"Add your {PROVIDERS[self.settings.provider]} API key in Settings first.")
-            self.open_settings()
-            if self.settings.provider == "openai" and not has_credentials("openai"):
-                return
         self.control = RunControl()
         control = self.control
         control.on_change = lambda event, reason: self.control_sig.emit(event, reason or "")
@@ -212,6 +209,9 @@ class Controller(QObject):
         self.finished_sig.emit(result)
 
     def _run_agent(self, task: str, control: RunControl) -> RunResult:
+        problem = readiness_problem(self.settings)
+        if problem:
+            return RunResult("error", problem + " (Tray icon → Settings.)")
         return run_with_friendly_errors(self.settings, control, _Listener(self, control), task)
 
     # ---- slots (UI thread) ---------------------------------------------------------
@@ -307,7 +307,7 @@ class Controller(QObject):
     def open_settings(self, first_run: bool = False) -> None:
         dialog = SettingsDialog(self.settings, DEFAULT_LABELS)
         if first_run:
-            dialog.setWindowTitle("Welcome to DeskPilot — add a Claude or ChatGPT API key")
+            dialog.setWindowTitle("Welcome to DeskPilot — choose your AI")
         if dialog.exec() == QDialog.Accepted:
             self.settings = dialog.apply()
             self._provider_actions[self.settings.provider].setChecked(True)
@@ -321,10 +321,7 @@ class Controller(QObject):
         self.settings.provider = provider
         self.settings.save()
         self._provider_actions[provider].setChecked(True)
-        if provider == "openai" and not has_credentials("openai"):
-            self.open_settings()
-        else:
-            self.tray.showMessage("DeskPilot", f"Now using {PROVIDERS[provider]}.")
+        self.tray.showMessage("DeskPilot", f"Now using {PROVIDERS[provider]}. Set it up in Settings if you haven't.")
 
     def _show_log(self) -> None:
         self.log_window.show()

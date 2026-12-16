@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .agent import Agent, AnthropicTransport, RunResult
-from .config import PROVIDERS, Settings, get_api_key
+from .config import PROVIDER_SHORT_NAMES, Settings, get_api_key, has_credentials
 from .control import RunControl
 from .executor import ComputerExecutor
 from .input_control import InputController
@@ -22,15 +22,54 @@ def build_agent(settings: Settings, control: RunControl, listener) -> Agent:
                         lambda x, y: screen.geometry.to_physical(x, y))
     common = dict(settings=settings, executor=executor, control=control, listener=listener,
                   inspector=inspector, guard=guard)
+    if settings.provider == "local":
+        from .function_agent import FunctionAgent, OllamaBackend
+
+        backend = OllamaBackend(settings.local_url, settings.local_model, settings.local_coordinates)
+        return FunctionAgent(backend, **common)
     if settings.provider == "openai":
+        if settings.openai_auth == "chatgpt":
+            from .chatgpt_auth import ChatGPTAuth
+            from .function_agent import ChatGPTPlanBackend, FunctionAgent
+
+            backend = ChatGPTPlanBackend(ChatGPTAuth(settings.chatgpt_host_id), settings.openai_model)
+            return FunctionAgent(backend, **common)
         from .openai_agent import OpenAIAgent, OpenAITransport
 
         return OpenAIAgent(OpenAITransport(get_api_key("openai")), model=settings.openai_model, **common)
     return Agent(transport=AnthropicTransport(get_api_key("claude")), **common)
 
 
+def readiness_problem(settings: Settings) -> str | None:
+    """Why a task can't start with these settings (a user-facing sentence), or None."""
+    if settings.provider == "local":
+        from .local_models import LocalModelError, check
+
+        try:
+            check(settings.local_url, settings.local_model)
+        except LocalModelError as exc:
+            return str(exc)
+        return None
+    if settings.provider == "openai":
+        if settings.openai_auth == "chatgpt":
+            from .chatgpt_auth import ChatGPTAuth
+
+            session = ChatGPTAuth(settings.chatgpt_host_id).session
+            if not session.signed_in:
+                return "Sign in with ChatGPT in Settings first."
+            if not session.plan_enabled:
+                return "Your ChatGPT sign-in doesn't include plan usage. Sign in again, or use an OpenAI API key."
+            return None
+        return None if has_credentials("openai") else "Add your OpenAI API key in Settings first."
+    from .claude_auth import is_signed_in
+
+    if has_credentials("claude") or is_signed_in():
+        return None
+    return "Sign in to Claude with your browser, or add a Claude API key, in Settings."
+
+
 def run_with_friendly_errors(settings: Settings, control: RunControl, listener, task: str) -> RunResult:
-    name = PROVIDERS[settings.provider].split(" (")[0]
+    name = PROVIDER_SHORT_NAMES[settings.provider]
     try:
         agent = build_agent(settings, control, listener)
         return agent.run(task)
@@ -43,6 +82,12 @@ def run_with_friendly_errors(settings: Settings, control: RunControl, listener, 
 
 def friendly_error(exc: Exception, name: str) -> str | None:
     """A plain-language message for a known API error from either SDK, else None."""
+    from .chatgpt_auth import SignInError
+    from .function_agent import ProviderError
+    from .local_models import LocalModelError
+
+    if isinstance(exc, (ProviderError, SignInError, LocalModelError)):
+        return str(exc)
     kind = type(exc).__name__
     module = type(exc).__module__.split(".")[0]
     text = str(exc).lower()

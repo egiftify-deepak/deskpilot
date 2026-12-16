@@ -97,16 +97,19 @@ class UIAInspector:
         return ElementInfo(control.Name or "", control.ControlTypeName or "")
 
 
-def format_elements(title: str, elements: list[UIElement], geometry: Geometry) -> str:
+def format_elements(title: str, elements: list[UIElement], geometry: Geometry, norm1000: bool = False) -> str:
     if not elements:
         return f"Window “{title}”: no named interactive controls found. Take a screenshot instead."
-    lines = [f"Window “{title}” — controls on the primary screen (center coordinates are in screenshot space):"]
+    space = "0-1000 relative coordinates" if norm1000 else "screenshot pixels"
+    lines = [f"Window “{title}” — controls on the primary screen (centers in {space}):"]
     for e in elements:
         px, py = e.center
         if not (geometry.left <= px < geometry.left + geometry.phys_width
                 and geometry.top <= py < geometry.top + geometry.phys_height):
             continue  # only the primary monitor is captured
         cx, cy = geometry.to_model(px, py)
+        if norm1000:
+            cx, cy = round(cx * 1000 / geometry.width), round(cy * 1000 / geometry.height)
         kind = e.control_type.replace("Control", "")
         label = e.name or "(no name)"
         lines.append(f"[{e.id}] {kind} '{label}' center=({cx}, {cy})")

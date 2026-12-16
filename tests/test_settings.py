@@ -32,9 +32,17 @@ def test_modes_use_current_models():
 
 def test_provider_defaults_and_validation(tmp_path):
     path = tmp_path / "settings.json"
-    assert Settings().provider == "claude"
+    assert Settings().provider == "local"  # free by default
     path.write_text(json.dumps({"provider": "openai", "openai_model": "  "}))
     s = Settings.load(path)
     assert s.provider == "openai" and s.openai_model == "gpt-6.2-sol"
     path.write_text(json.dumps({"provider": "gemini"}))
-    assert Settings.load(path).provider == "claude"
+    assert Settings.load(path).provider == "local"
+
+
+def test_chatgpt_host_id_is_created_once_and_kept(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"provider": "openai"}))
+    first = Settings.load(path).chatgpt_host_id
+    assert first.startswith("urn:uuid:")
+    assert Settings.load(path).chatgpt_host_id == first

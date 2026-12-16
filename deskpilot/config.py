@@ -15,8 +15,18 @@ KEYRING_SERVICE = "DeskPilot"
 KEYRING_USERS = {"claude": "anthropic_api_key", "openai": "openai_api_key"}
 KEY_ENV_VARS = {"claude": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"), "openai": ("OPENAI_API_KEY",)}
 
-PROVIDERS = {"claude": "Claude (Anthropic)", "openai": "ChatGPT (OpenAI)"}
+PROVIDERS = {
+    "local": "Local model (free, Ollama)",
+    "claude": "Claude (Anthropic)",
+    "openai": "ChatGPT (OpenAI)",
+}
+PROVIDER_SHORT_NAMES = {"local": "Local model", "claude": "Claude", "openai": "ChatGPT"}
 DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+OPENAI_AUTH_MODES = {"chatgpt": "Sign in with ChatGPT (uses your ChatGPT plan)", "key": "OpenAI API key"}
+DEFAULT_LOCAL_URL = "http://127.0.0.1:11434"
+DEFAULT_LOCAL_MODEL = "qwen3-vl:8b"
+# How the model writes screen positions: Qwen3-VL uses 0-1000 relative coordinates.
+COORDINATE_MODES = {"norm1000": "0–1000 relative (Qwen3-VL)", "pixels": "Screenshot pixels"}
 
 
 @dataclass(frozen=True)
@@ -66,6 +76,10 @@ SCREENSHOT_SIZES = (1024, 1280, 1600, 1920)
 WHISPER_MODELS = ("tiny.en", "base.en", "small.en")
 
 
+def _text(value, default: str) -> str:
+    return value.strip() if isinstance(value, str) and value.strip() else default
+
+
 def config_dir() -> Path:
     base = os.environ.get("APPDATA") or str(Path.home())
     path = Path(base) / APP_NAME
@@ -75,8 +89,13 @@ def config_dir() -> Path:
 
 @dataclass
 class Settings:
-    provider: str = "claude"
+    provider: str = "local"
     openai_model: str = DEFAULT_OPENAI_MODEL
+    openai_auth: str = "chatgpt"
+    local_url: str = DEFAULT_LOCAL_URL
+    local_model: str = DEFAULT_LOCAL_MODEL
+    local_coordinates: str = "norm1000"
+    chatgpt_host_id: str = ""
     mode: str = "balanced"
     turbo: bool = False
     max_steps: int = 60
@@ -93,10 +112,19 @@ class Settings:
 
     def normalized(self) -> "Settings":
         if self.provider not in PROVIDERS:
-            self.provider = "claude"
-        if not isinstance(self.openai_model, str) or not self.openai_model.strip():
-            self.openai_model = DEFAULT_OPENAI_MODEL
-        self.openai_model = self.openai_model.strip()
+            self.provider = "local"
+        if self.openai_auth not in OPENAI_AUTH_MODES:
+            self.openai_auth = "chatgpt"
+        if self.local_coordinates not in COORDINATE_MODES:
+            self.local_coordinates = "norm1000"
+        self.openai_model = _text(self.openai_model, DEFAULT_OPENAI_MODEL)
+        self.local_model = _text(self.local_model, DEFAULT_LOCAL_MODEL)
+        self.local_url = _text(self.local_url, DEFAULT_LOCAL_URL).rstrip("/")
+        if not self.chatgpt_host_id:
+            import uuid
+
+            # A stable per-PC identifier that Sign in with ChatGPT requires.
+            self.chatgpt_host_id = f"urn:uuid:{uuid.uuid4()}"
         if self.mode not in MODES:
             self.mode = "balanced"
         if self.screenshot_long_edge not in SCREENSHOT_SIZES:
@@ -123,9 +151,15 @@ class Settings:
         known = {f.name for f in fields(cls)}
         values = {k: v for k, v in raw.items() if k in known}
         try:
-            return cls(**values).normalized()
+            settings = cls(**values).normalized()
         except (TypeError, ValueError):
             return cls()
+        if not raw.get("chatgpt_host_id"):
+            try:
+                settings.save(path)  # keep the newly made host ID stable
+            except OSError:
+                pass
+        return settings
 
     def save(self, path: Path | None = None) -> None:
         path = path or self.path()
@@ -158,4 +192,28 @@ def set_api_key(provider: str, key: str | None) -> None:
 
 def has_credentials(provider: str = "claude") -> bool:
     """True when a key is stored, or the provider's SDK can find one in the environment."""
+    if provider == "local":
+        return True
     return bool(get_api_key(provider) or any(os.environ.get(name) for name in KEY_ENV_VARS[provider]))
+
+
+def get_secret(name: str) -> str | None:
+    try:
+        import keyring
+
+        return keyring.get_password(KEYRING_SERVICE, name) or None
+    except Exception as exc:
+        log.warning("Could not read %s from the credential store: %s", name, exc)
+        return None
+
+
+def set_secret(name: str, value: str | None) -> None:
+    import keyring
+
+    if value:
+        keyring.set_password(KEYRING_SERVICE, name, value)
+    else:
+        try:
+            keyring.delete_password(KEYRING_SERVICE, name)
+        except keyring.errors.PasswordDeleteError:
+            pass

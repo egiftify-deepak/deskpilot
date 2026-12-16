@@ -55,7 +55,17 @@ def run_console(task: str, mode: str | None, provider: str | None) -> int:
             print("\nStopping…")
 
     control.on_change = on_change
-    label = settings.mode_spec.label if settings.provider == "claude" else f"ChatGPT, {settings.openai_model}"
+    from .factory import readiness_problem
+
+    label = {
+        "claude": settings.mode_spec.label,
+        "openai": f"ChatGPT, {settings.openai_model}",
+        "local": f"Local model, {settings.local_model}",
+    }[settings.provider]
+    problem = readiness_problem(settings)
+    if problem:
+        print(problem)
+        return 1
     monitor = SafetyMonitor(control)
     monitor.start()
     try:
@@ -72,7 +82,7 @@ def run_console(task: str, mode: str | None, provider: str | None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="deskpilot", description=__doc__)
     parser.add_argument("--task", help="Run one task in this console instead of starting the tray app.")
-    parser.add_argument("--provider", choices=list(PROVIDERS), help="claude or openai (ChatGPT) for this run.")
+    parser.add_argument("--provider", choices=list(PROVIDERS), help="local (free), claude or openai (ChatGPT) for this run.")
     parser.add_argument("--mode", choices=list(MODES), help="Claude mode for this run.")
     args = parser.parse_args()
     if not args.task:
