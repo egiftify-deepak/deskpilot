@@ -39,8 +39,11 @@ class ScriptedTransport:
         self.requests = []
 
     def create(self, **kwargs):
-        # Snapshot messages: the agent keeps appending to the same list.
-        self.requests.append({**kwargs, "messages": [dict(m) for m in kwargs["messages"]]})
+        # Snapshot the history: the Claude agent keeps appending to the same list.
+        snapshot = dict(kwargs)
+        if "messages" in kwargs:
+            snapshot["messages"] = [dict(m) for m in kwargs["messages"]]
+        self.requests.append(snapshot)
         return self.responses.pop(0)
 
 

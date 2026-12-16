@@ -2,14 +2,17 @@
 
 Control your Windows PC by voice or text. Press a shortcut, say or type what you want —
 *"open last week's sales export and email it to Priya"* — and DeskPilot does it on your
-desktop while you watch. It is powered by Claude's computer use, with a Windows UI
-Automation fast path, and it pauses the moment you touch the mouse.
+desktop while you watch. Choose **Claude** (Anthropic) or **ChatGPT** (OpenAI) as the AI,
+with your own API key for either. It adds a Windows UI Automation fast path, and it pauses
+the moment you touch the mouse.
 
 > DeskPilot drives your **real** mouse and keyboard in your signed-in session. Read
 > [Safety](#safety) before you use it, and start with low-stakes tasks.
 
 ## Features
 
+- **Claude or ChatGPT** — pick the provider in Settings or from the tray menu, and save an
+  API key for one or both. Each task uses the provider selected when it starts.
 - **Command bar** — `Ctrl+Alt+Space` opens a floating box; type a task and press Enter.
 - **Push-to-talk** — hold `Ctrl+Alt+V`, speak, release. Speech is recognised locally with
   Whisper; audio never leaves your PC and is never saved.
@@ -32,9 +35,11 @@ Automation fast path, and it pauses the moment you touch the mouse.
 
 - Windows 10 (2004 or later) or Windows 11
 - Python 3.11+ (to run from source) — or the prebuilt `DeskPilot.exe`
-- A Claude API key from the [Claude Console](https://platform.claude.com/), or run
-  `ant auth login` once (DeskPilot then picks up that sign-in automatically).
-  Usage is billed to that account.
+- An API key for the provider you choose. Usage is billed to that account.
+  - **Claude:** a key from the [Claude Console](https://platform.claude.com/), or run
+    `ant auth login` once (DeskPilot then picks up that sign-in automatically).
+  - **ChatGPT:** an OpenAI API key from the [OpenAI platform](https://platform.openai.com/api-keys).
+    A ChatGPT Plus or Pro subscription doesn't include API access; the API is billed separately.
 
 ## Install and run
 
@@ -47,13 +52,14 @@ py -3 -m venv .venv
 .venv\Scripts\deskpilot                   # starts in the system tray
 ```
 
-On first start DeskPilot asks for your API key. It is stored in **Windows Credential
-Manager**, never in a file. You can instead set `ANTHROPIC_API_KEY`.
+On first start DeskPilot asks for your API key. Keys are stored in **Windows Credential
+Manager**, never in a file. You can instead set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
 
 ### One task from a terminal
 
 ```powershell
-.venv\Scripts\deskpilot-cli --task "Open Notepad and type hello" --mode fast
+.venv\Scripts\deskpilot-cli --task "Open Notepad and type hello" --provider claude --mode fast
+.venv\Scripts\deskpilot-cli --task "Open Notepad and type hello" --provider openai
 ```
 
 Confirmations and hand-overs are asked in the terminal.
@@ -75,9 +81,21 @@ Confirmations and hand-overs are asked in the terminal.
 | Take over | Just move the mouse or type |
 | Stop | `Esc` twice, or the bubble's Stop button |
 
-Tray menu: **New task**, **Stop task**, **Session log**, **Settings**, **Quit**.
+Tray menu: **New task**, **Stop task**, **AI provider** (Claude or ChatGPT), **Session log**,
+**Settings**, **Quit**.
 
-### Modes (Settings)
+### Providers
+
+| Provider | How DeskPilot uses it |
+|---|---|
+| Claude (default) | Claude's computer toolset (`computer_toolset_20260801`) with the modes below |
+| ChatGPT | OpenAI's computer tool in the Responses API, with the model set in Settings (default `gpt-6.2-sol`) |
+
+Both providers use the same take-over, confirmation and hand-over safety features. For
+ChatGPT, safety checks that OpenAI attaches to an action are shown to you and the action
+runs only if you allow it.
+
+### Claude modes (Settings)
 
 | Mode | Model | Use for |
 |---|---|---|
@@ -105,15 +123,16 @@ accounts. Recommendations:
 - DeskPilot cannot control windows running as administrator unless it runs as
   administrator itself. Don't run it elevated unless you need to.
 
-What DeskPilot sends to the Claude API: your task, screenshots of your primary monitor,
+What DeskPilot sends to the provider's API (Anthropic or OpenAI, whichever you selected):
+your task, screenshots of your primary monitor,
 the names and positions of controls in the foreground window, and Claude's previous steps
 in the current task. Nothing is sent when no task is running.
 
 ## How it works
 
 ```
- hotkey / voice ──► command bar ──► agent thread ───────────────► Claude API
-                                     │  ▲                          (computer_toolset_20260801
+ hotkey / voice ──► command bar ──► agent thread ───────────────► Claude API or OpenAI API
+                                     │  ▲                          (computer tool
                                      │  │ screenshots, control       + DeskPilot tools)
                                      ▼  │ lists, action results
                       executor: SendInput mouse/keyboard, mss screenshots, UI Automation
@@ -123,7 +142,9 @@ in the current task. Nothing is sent when no task is running.
 
 | Module | Role |
 |---|---|
-| `agent.py` | The loop: request → run every tool call in order → return results with `toolset_name` |
+| `agent.py` | Claude loop: request → run every tool call in order → return results with `toolset_name` |
+| `openai_agent.py` | ChatGPT loop: run each `computer_call`'s actions in order → reply with a screenshot |
+| `factory.py` | Builds the agent for the selected provider; plain-language API errors |
 | `executor.py` | The 17 computer actions (click, type, key, scroll, drag, zoom, screenshot, …) |
 | `screen.py` | Primary-monitor capture, sized to Claude's image limits; coordinate mapping |
 | `uia.py` | UI Automation: named controls of the foreground window |
@@ -148,7 +169,7 @@ in the current task. Nothing is sent when no task is running.
 .venv\Scripts\python -m pytest
 ```
 
-The tests cover the agent loop (with a scripted API), key parsing, coordinate mapping,
+The tests cover both agent loops (with a scripted API), key parsing, coordinate mapping,
 the confirmation check, pause/stop control and settings. They don't call the API or move
 the mouse.
 

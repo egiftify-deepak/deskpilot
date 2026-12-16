@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..config import MODES, SCREENSHOT_SIZES, WHISPER_MODELS, Settings, get_api_key, set_api_key
+from ..config import DEFAULT_OPENAI_MODEL, MODES, PROVIDERS, SCREENSHOT_SIZES, WHISPER_MODELS, Settings, get_api_key, set_api_key
 from ..voice import VoiceInput
 from . import theme
 
@@ -78,17 +78,26 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(520)
         self.settings = settings
 
-        self.api_key = QLineEdit()
-        self.api_key.setEchoMode(QLineEdit.Password)
-        self.api_key.setAccessibleName("Anthropic API key")
-        stored = get_api_key()
-        self.api_key.setPlaceholderText("Saved" if stored else "sk-ant-…")
+        self.provider = QComboBox()
+        self.provider.setAccessibleName("AI provider")
+        for key, label in PROVIDERS.items():
+            self.provider.addItem(label, key)
+        self.provider.setCurrentIndex(list(PROVIDERS).index(settings.provider))
+        self.provider.currentIndexChanged.connect(self._provider_changed)
+
+        self.claude_key, self.clear_claude_key = self._key_field("claude", "Claude API key", "sk-ant-…")
+        self.openai_key, self.clear_openai_key = self._key_field("openai", "ChatGPT (OpenAI) API key", "sk-…")
         key_help = QLabel(
-            "Saved in Windows Credential Manager, never in a file. Leave empty to keep the saved key, "
-            "or to use ANTHROPIC_API_KEY / <code>ant auth login</code>."
+            "Keys are saved in Windows Credential Manager, never in a file. Leave a box empty to keep the saved "
+            "key, or to use ANTHROPIC_API_KEY / OPENAI_API_KEY (Claude also works after <code>ant auth login</code>)."
         )
         key_help.setWordWrap(True)
-        self.clear_key = QCheckBox("Remove the saved key")
+
+        self.openai_model = QLineEdit(settings.openai_model)
+        self.openai_model.setAccessibleName("ChatGPT model")
+        self.openai_model.setPlaceholderText(DEFAULT_OPENAI_MODEL)
+        model_help = QLabel("An OpenAI model that supports the computer tool.")
+        model_help.setWordWrap(True)
 
         self.mode = QComboBox()
         self.mode.setAccessibleName("Mode")
@@ -96,7 +105,7 @@ class SettingsDialog(QDialog):
             self.mode.addItem(spec.label, key)
         self.mode.setCurrentIndex(list(MODES).index(settings.mode))
 
-        self.turbo = QCheckBox("Turbo: Opus fast mode (up to 2.5× faster, 2× the price)")
+        self.turbo = QCheckBox("Turbo: Claude Opus fast mode (up to 2.5× faster, 2× the price)")
         self.turbo.setChecked(settings.turbo)
 
         self.confirm = QCheckBox("Ask before clicking buttons like Send, Delete or Buy (recommended)")
@@ -136,11 +145,16 @@ class SettingsDialog(QDialog):
         shortcuts.setWordWrap(True)
 
         form = QFormLayout()
-        form.addRow("API key", self.api_key)
+        form.addRow("Use", self.provider)
+        form.addRow("Claude key", self.claude_key)
+        form.addRow("", self.clear_claude_key)
+        form.addRow("ChatGPT key", self.openai_key)
+        form.addRow("", self.clear_openai_key)
         form.addRow("", key_help)
-        form.addRow("", self.clear_key)
-        form.addRow("Mode", self.mode)
+        form.addRow("Claude mode", self.mode)
         form.addRow("", self.turbo)
+        form.addRow("ChatGPT model", self.openai_model)
+        form.addRow("", model_help)
         form.addRow("", self.confirm)
         form.addRow("Max steps", self.max_steps)
         form.addRow("Screenshots", self.shot_size)
@@ -159,9 +173,27 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(buttons)
+        self._provider_changed()
+
+    def _key_field(self, provider: str, accessible_name: str, placeholder: str) -> tuple[QLineEdit, QCheckBox]:
+        field = QLineEdit()
+        field.setEchoMode(QLineEdit.Password)
+        field.setAccessibleName(accessible_name)
+        field.setPlaceholderText("Saved" if get_api_key(provider) else placeholder)
+        clear = QCheckBox("Remove the saved key")
+        clear.setAccessibleName(f"Remove the saved {accessible_name}")
+        return field, clear
+
+    def _provider_changed(self) -> None:
+        claude = self.provider.currentData() == "claude"
+        self.mode.setEnabled(claude)
+        self.turbo.setEnabled(claude)
+        self.openai_model.setEnabled(not claude)
 
     def apply(self) -> Settings:
         s = self.settings
+        s.provider = self.provider.currentData()
+        s.openai_model = self.openai_model.text().strip() or DEFAULT_OPENAI_MODEL
         s.mode = self.mode.currentData()
         s.turbo = self.turbo.isChecked()
         s.confirm_risky = self.confirm.isChecked()
@@ -172,11 +204,13 @@ class SettingsDialog(QDialog):
         s.speak_replies = self.speak.isChecked()
         s.whisper_model = self.whisper.currentData()
         s.save()
-        key = self.api_key.text().strip()
-        if self.clear_key.isChecked():
-            set_api_key(None)
-        elif key:
-            set_api_key(key)
+        for provider, field, clear in (("claude", self.claude_key, self.clear_claude_key),
+                                       ("openai", self.openai_key, self.clear_openai_key)):
+            key = field.text().strip()
+            if clear.isChecked():
+                set_api_key(provider, None)
+            elif key:
+                set_api_key(provider, key)
         return s
 
 

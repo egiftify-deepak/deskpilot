@@ -6,18 +6,16 @@ import logging
 import threading
 
 from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 
 from . import winapi
-from .agent import Agent, AnthropicTransport, RunResult
-from .config import Settings, get_api_key, has_credentials
+from .agent import RunResult
+from .config import PROVIDERS, Settings, has_credentials
 from .control import RunControl
-from .executor import ComputerExecutor
+from .factory import run_with_friendly_errors
 from .hotkeys import DEFAULT_LABELS, VK_P, VK_SPACE, VK_V, Hotkey, HotkeyThread
-from .input_control import InputController
-from .safety import ActionGuard, SafetyMonitor
-from .screen import Screen
-from .uia import UIAInspector
+from .safety import SafetyMonitor
 from .ui import theme
 from .ui.command_bar import CommandBar
 from .ui.dialogs import ConfirmDialog, LogWindow, SettingsDialog
@@ -29,7 +27,7 @@ log = logging.getLogger(__name__)
 _FINISH_TITLES = {
     "done": "Done",
     "stopped": "Stopped",
-    "refused": "Claude declined this task",
+    "refused": "Request declined",
     "step_limit": "Step limit reached",
     "error": "Something went wrong",
 }
@@ -101,6 +99,16 @@ class Controller(QObject):
         self.stop_action = menu.addAction("Stop task", self.stop_task)
         self.stop_action.setEnabled(False)
         menu.addSeparator()
+        provider_menu = menu.addMenu("AI provider")
+        self._provider_group = QActionGroup(self)
+        self._provider_actions = {}
+        for key, label in PROVIDERS.items():
+            action = provider_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(key == self.settings.provider)
+            action.triggered.connect(lambda _checked=False, k=key: self.set_provider(k))
+            self._provider_group.addAction(action)
+            self._provider_actions[key] = action
         menu.addAction("Session log", self._show_log)
         menu.addAction("Settings…", self.open_settings)
         menu.addSeparator()
@@ -146,7 +154,7 @@ class Controller(QObject):
             self.tray.showMessage("DeskPilot is ready", f"Press {DEFAULT_LABELS['command']} and tell it what to do.")
         if self.settings.voice_enabled and VoiceInput.available():
             self.voice.preload()
-        if not has_credentials():
+        if not has_credentials(self.settings.provider):
             self.open_settings(first_run=True)
 
     def quit(self) -> None:
@@ -169,6 +177,12 @@ class Controller(QObject):
     def start_task(self, task: str) -> None:
         if self.running:
             return
+        # Claude can also sign in through `ant auth login`, which this check can't see.
+        if self.settings.provider == "openai" and not has_credentials("openai"):
+            self.tray.showMessage("DeskPilot", f"Add your {PROVIDERS[self.settings.provider]} API key in Settings first.")
+            self.open_settings()
+            if self.settings.provider == "openai" and not has_credentials("openai"):
+                return
         self.control = RunControl()
         control = self.control
         control.on_change = lambda event, reason: self.control_sig.emit(event, reason or "")
@@ -198,41 +212,7 @@ class Controller(QObject):
         self.finished_sig.emit(result)
 
     def _run_agent(self, task: str, control: RunControl) -> RunResult:
-        import anthropic
-
-        screen = Screen(self.settings.screenshot_long_edge)
-        screen.refresh_geometry()
-        executor = ComputerExecutor(screen, InputController(), control)
-        inspector = UIAInspector()
-        guard = ActionGuard(inspector.element_at, inspector.focused_element,
-                            lambda x, y: screen.geometry.to_physical(x, y))
-        agent = Agent(
-            transport=AnthropicTransport(get_api_key()),
-            settings=self.settings,
-            executor=executor,
-            control=control,
-            listener=_Listener(self, control),
-            inspector=inspector,
-            guard=guard,
-        )
-        try:
-            return agent.run(task)
-        except anthropic.AuthenticationError:
-            return RunResult("error", "The API key was rejected. Add a valid key in Settings.")
-        except anthropic.PermissionDeniedError as exc:
-            return RunResult("error", f"This API key can't use that model: {_api_message(exc)}")
-        except anthropic.RateLimitError:
-            return RunResult("error", "Rate limit reached. Wait a minute and try again.")
-        except anthropic.BadRequestError as exc:
-            return RunResult("error", f"The API rejected the request: {_api_message(exc)}")
-        except anthropic.APIStatusError as exc:
-            return RunResult("error", f"API error {exc.status_code}: {_api_message(exc)}")
-        except anthropic.APIConnectionError:
-            return RunResult("error", "Couldn't reach the Claude API. Check your internet connection.")
-        except TypeError as exc:
-            if "api_key" in str(exc) or "authentication" in str(exc).lower():
-                return RunResult("error", "No API key found. Add one in Settings.")
-            raise
+        return run_with_friendly_errors(self.settings, control, _Listener(self, control), task)
 
     # ---- slots (UI thread) ---------------------------------------------------------
     def _on_note(self, text: str) -> None:
@@ -327,12 +307,24 @@ class Controller(QObject):
     def open_settings(self, first_run: bool = False) -> None:
         dialog = SettingsDialog(self.settings, DEFAULT_LABELS)
         if first_run:
-            dialog.setWindowTitle("Welcome to DeskPilot — add your Anthropic API key")
+            dialog.setWindowTitle("Welcome to DeskPilot — add a Claude or ChatGPT API key")
         if dialog.exec() == QDialog.Accepted:
             self.settings = dialog.apply()
+            self._provider_actions[self.settings.provider].setChecked(True)
             if self.settings.voice_enabled and VoiceInput.available():
                 self.voice.model_name = self.settings.whisper_model
                 self.voice.preload()
+
+    def set_provider(self, provider: str) -> None:
+        if self.running:
+            self.tray.showMessage("DeskPilot", "The change applies to the next task.")
+        self.settings.provider = provider
+        self.settings.save()
+        self._provider_actions[provider].setChecked(True)
+        if provider == "openai" and not has_credentials("openai"):
+            self.open_settings()
+        else:
+            self.tray.showMessage("DeskPilot", f"Now using {PROVIDERS[provider]}.")
 
     def _show_log(self) -> None:
         self.log_window.show()
@@ -343,11 +335,3 @@ class Controller(QObject):
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
             self.open_bar()
 
-
-def _api_message(exc) -> str:
-    body = getattr(exc, "body", None)
-    if isinstance(body, dict):
-        error = body.get("error")
-        if isinstance(error, dict) and error.get("message"):
-            return str(error["message"])
-    return str(exc)

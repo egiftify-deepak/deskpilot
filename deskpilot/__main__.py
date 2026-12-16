@@ -8,7 +8,7 @@ import sys
 import threading
 
 from . import winapi
-from .config import MODES, Settings, get_api_key
+from .config import MODES, PROVIDERS, Settings
 
 
 class ConsoleListener:
@@ -30,20 +30,17 @@ class ConsoleListener:
         input("Press Enter here when you're done… ")
 
 
-def run_console(task: str, mode: str | None) -> int:
-    from .agent import Agent, AnthropicTransport
+def run_console(task: str, mode: str | None, provider: str | None) -> int:
     from .control import RunControl
-    from .executor import ComputerExecutor
-    from .input_control import InputController
-    from .safety import ActionGuard, SafetyMonitor
-    from .screen import Screen
-    from .uia import UIAInspector
+    from .factory import run_with_friendly_errors
+    from .safety import SafetyMonitor
 
     settings = Settings.load()
     if mode:
         settings.mode = mode
+    if provider:
+        settings.provider = provider
     control = RunControl()
-    listener = ConsoleListener()
 
     def wait_for_resume():
         input("Press Enter here to resume… ")
@@ -58,24 +55,12 @@ def run_console(task: str, mode: str | None) -> int:
             print("\nStopping…")
 
     control.on_change = on_change
-    screen = Screen(settings.screenshot_long_edge)
-    screen.refresh_geometry()
-    inspector = UIAInspector()
-    agent = Agent(
-        transport=AnthropicTransport(get_api_key()),
-        settings=settings,
-        executor=ComputerExecutor(screen, InputController(), control),
-        control=control,
-        listener=listener,
-        inspector=inspector,
-        guard=ActionGuard(inspector.element_at, inspector.focused_element,
-                          lambda x, y: screen.geometry.to_physical(x, y)),
-    )
+    label = settings.mode_spec.label if settings.provider == "claude" else f"ChatGPT, {settings.openai_model}"
     monitor = SafetyMonitor(control)
     monitor.start()
     try:
-        print(f"▶ {task}  ({settings.mode_spec.label}; Esc twice to stop)")
-        result = agent.run(task)
+        print(f"▶ {task}  ({label}; Esc twice to stop)")
+        result = run_with_friendly_errors(settings, control, ConsoleListener(), task)
     finally:
         monitor.stop()
     print(f"\n■ {result.status}: {result.summary}")
@@ -87,7 +72,8 @@ def run_console(task: str, mode: str | None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="deskpilot", description=__doc__)
     parser.add_argument("--task", help="Run one task in this console instead of starting the tray app.")
-    parser.add_argument("--mode", choices=list(MODES), help="Override the mode from Settings for this run.")
+    parser.add_argument("--provider", choices=list(PROVIDERS), help="claude or openai (ChatGPT) for this run.")
+    parser.add_argument("--mode", choices=list(MODES), help="Claude mode for this run.")
     args = parser.parse_args()
     if not args.task:
         from .app import main as app_main
@@ -98,7 +84,7 @@ def main() -> int:
         print("DeskPilot runs on Windows only.", file=sys.stderr)
         return 1
     winapi.enable_dpi_awareness()
-    return run_console(args.task, args.mode)
+    return run_console(args.task, args.mode, args.provider)
 
 
 if __name__ == "__main__":

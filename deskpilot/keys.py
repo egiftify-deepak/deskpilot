@@ -23,6 +23,8 @@ _NAMES: dict[str, int] = {
     "page_up": 0x21, "pageup": 0x21, "prior": 0x21,
     "page_down": 0x22, "pagedown": 0x22, "next": 0x22,
     "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
+    "arrowup": 0x26, "arrowdown": 0x28, "arrowleft": 0x25, "arrowright": 0x27,  # OpenAI key names
+    "pgup": 0x21, "pgdn": 0x22, "spacebar": 0x20,
     "insert": 0x2D,
     "ctrl": VK_CONTROL, "control": VK_CONTROL, "control_l": 0xA2, "control_r": 0xA3,
     "alt": VK_MENU, "alt_l": 0xA4, "alt_r": 0xA5, "option": VK_MENU,

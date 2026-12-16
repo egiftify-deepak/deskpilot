@@ -12,7 +12,11 @@ log = logging.getLogger(__name__)
 
 APP_NAME = "DeskPilot"
 KEYRING_SERVICE = "DeskPilot"
-KEYRING_USER = "anthropic_api_key"
+KEYRING_USERS = {"claude": "anthropic_api_key", "openai": "openai_api_key"}
+KEY_ENV_VARS = {"claude": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"), "openai": ("OPENAI_API_KEY",)}
+
+PROVIDERS = {"claude": "Claude (Anthropic)", "openai": "ChatGPT (OpenAI)"}
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
 
 
 @dataclass(frozen=True)
@@ -71,6 +75,8 @@ def config_dir() -> Path:
 
 @dataclass
 class Settings:
+    provider: str = "claude"
+    openai_model: str = DEFAULT_OPENAI_MODEL
     mode: str = "balanced"
     turbo: bool = False
     max_steps: int = 60
@@ -86,6 +92,11 @@ class Settings:
         return MODES[self.mode]
 
     def normalized(self) -> "Settings":
+        if self.provider not in PROVIDERS:
+            self.provider = "claude"
+        if not isinstance(self.openai_model, str) or not self.openai_model.strip():
+            self.openai_model = DEFAULT_OPENAI_MODEL
+        self.openai_model = self.openai_model.strip()
         if self.mode not in MODES:
             self.mode = "balanced"
         if self.screenshot_long_edge not in SCREENSHOT_SIZES:
@@ -121,29 +132,30 @@ class Settings:
         path.write_text(json.dumps(asdict(self.normalized()), indent=2), encoding="utf-8")
 
 
-def get_api_key() -> str | None:
-    """API key saved in Windows Credential Manager, if any."""
+def get_api_key(provider: str = "claude") -> str | None:
+    """The provider's API key saved in Windows Credential Manager, if any."""
     try:
         import keyring
 
-        return keyring.get_password(KEYRING_SERVICE, KEYRING_USER) or None
+        return keyring.get_password(KEYRING_SERVICE, KEYRING_USERS[provider]) or None
     except Exception as exc:  # keyring backends raise many types
-        log.warning("Could not read API key from the credential store: %s", exc)
+        log.warning("Could not read the %s API key from the credential store: %s", provider, exc)
         return None
 
 
-def set_api_key(key: str | None) -> None:
+def set_api_key(provider: str, key: str | None) -> None:
     import keyring
 
+    user = KEYRING_USERS[provider]
     if key:
-        keyring.set_password(KEYRING_SERVICE, KEYRING_USER, key)
+        keyring.set_password(KEYRING_SERVICE, user, key)
     else:
         try:
-            keyring.delete_password(KEYRING_SERVICE, KEYRING_USER)
+            keyring.delete_password(KEYRING_SERVICE, user)
         except keyring.errors.PasswordDeleteError:
             pass
 
 
-def has_credentials() -> bool:
-    """True when a key is stored, or the SDK can find one in the environment."""
-    return bool(get_api_key() or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+def has_credentials(provider: str = "claude") -> bool:
+    """True when a key is stored, or the provider's SDK can find one in the environment."""
+    return bool(get_api_key(provider) or any(os.environ.get(name) for name in KEY_ENV_VARS[provider]))

@@ -28,3 +28,13 @@ def test_modes_use_current_models():
     assert MODES["balanced"].model == "claude-opus-5-5"
     assert MODES["fast"].model == "claude-haiku-5-5"
     assert not MODES["fast"].fallbacks  # Haiku 5.5 has no server-side fallback
+
+
+def test_provider_defaults_and_validation(tmp_path):
+    path = tmp_path / "settings.json"
+    assert Settings().provider == "claude"
+    path.write_text(json.dumps({"provider": "openai", "openai_model": "  "}))
+    s = Settings.load(path)
+    assert s.provider == "openai" and s.openai_model == "gpt-6.2-sol"
+    path.write_text(json.dumps({"provider": "gemini"}))
+    assert Settings.load(path).provider == "claude"
