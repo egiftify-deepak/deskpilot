@@ -1,5 +1,13 @@
 # DeskPilot
 
+[![Latest release](https://img.shields.io/github/v/release/egiftify-deepak/deskpilot?label=release)](https://github.com/egiftify-deepak/deskpilot/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/egiftify-deepak/deskpilot/total)](https://github.com/egiftify-deepak/deskpilot/releases)
+[![License: MIT](https://img.shields.io/github/license/egiftify-deepak/deskpilot)](LICENSE)
+![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
+
+![The DeskPilot command bar with a task typed in, and the status bubble reporting what DeskPilot is doing](docs/screenshots/hero.png)
+
 Control your Windows PC by voice or text. Press a shortcut, say or type what you want —
 *"open last week's sales export and email it to Priya"* — and DeskPilot does it on your
 desktop while you watch. It runs **free on a local model** by default, or you can connect
@@ -33,6 +41,20 @@ Windows UI Automation fast path, and it pauses the moment you touch the mouse.
   sends the first screenshot with the task. Optional Turbo uses Claude Opus fast mode.
 - **Private by design** — screenshots stay in memory and are never written to disk. The
   session log is text only and is cleared when you quit.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Command bar: a text box with a microphone button and a Run button](docs/screenshots/command-bar.png) | ![Status bubble: what DeskPilot is doing, with Pause and Stop buttons](docs/screenshots/status-bubble.png) |
+| **Command bar** — `Ctrl+Alt+Space`, type or speak a task | **Status bubble** — what it's doing and why; Pause or Stop at any time |
+| ![Confirmation dialog asking before DeskPilot clicks Send in Outlook, with Don't allow and Allow buttons](docs/screenshots/confirm.png) | ![Settings with the free local model selected: Ollama address, model and Check and Download buttons](docs/screenshots/settings-local.png) |
+| **Asks first** — before sending, deleting, buying and similar actions | **Free local model** — runs on your PC with Ollama |
+| ![Settings with Claude selected: Sign in with browser, API key and mode](docs/screenshots/settings-claude.png) | ![Settings with ChatGPT selected: Sign in with ChatGPT, API key and model](docs/screenshots/settings-chatgpt.png) |
+| **Claude** — sign in with your browser or use an API key | **ChatGPT** — sign in with your ChatGPT plan or use an API key |
+
+The screenshots are rendered from the app's own windows by `tools/screenshots.py`; run it again
+after changing the UI.
 
 ## Requirements
 
