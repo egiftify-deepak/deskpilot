@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget
 
@@ -33,7 +33,8 @@ class CommandBar(QWidget):
         self.input.returnPressed.connect(self._submit)
 
         self.mic = QToolButton()
-        self.mic.setText("🎤")
+        self.mic.setIcon(theme.mic_icon())
+        self.mic.setIconSize(QSize(18, 18))
         self.mic.setCheckable(True)
         self.mic.setAccessibleName("Speak a task")
         self.mic.setToolTip(f"Speak a task ({voice_hint})")

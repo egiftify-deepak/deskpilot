@@ -7,7 +7,7 @@ focus ring FOCUS on SURFACE 8.6:1.
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 ACCENT = "#4F46E5"
 ACCENT_HOVER = "#4338CA"
@@ -101,5 +101,40 @@ def _draw(size: int, paused: bool) -> QPixmap:
     fold.closeSubpath()
     p.setBrush(QColor("#E0E7FF" if not paused else "#374151"))
     p.drawPath(fold)
+    p.end()
+    return pixmap
+
+
+def mic_icon(color: str = TEXT) -> QIcon:
+    """A line-style microphone for the command bar's voice button (no emoji: Windows draws 🎤
+    as a small monochrome glyph that looks like a pen)."""
+    icon = QIcon()
+    for s in (16, 18, 20, 24, 27, 32, 36, 48, 64):
+        icon.addPixmap(_draw_mic(s, QColor(color)))
+    return icon
+
+
+def _draw_mic(size: int, color: QColor) -> QPixmap:
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 24, size / 24)  # draw on a 24-unit grid
+    # Capsule.
+    p.setPen(Qt.NoPen)
+    p.setBrush(color)
+    p.drawRoundedRect(QRectF(9, 2, 6, 12), 3, 3)
+    # Cradle, stem and base.
+    pen = QPen(color, 2)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    cradle = QPainterPath()
+    cradle.moveTo(QPointF(5, 10))
+    cradle.arcTo(QRectF(5, 3, 14, 14), 180, 180)
+    p.drawPath(cradle)
+    p.drawLine(QPointF(12, 17), QPointF(12, 21))
+    p.drawLine(QPointF(8.5, 21), QPointF(15.5, 21))
     p.end()
     return pixmap
