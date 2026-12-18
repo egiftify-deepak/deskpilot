@@ -15,8 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPixmap  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from deskpilot.config import Settings  # noqa: E402
@@ -59,7 +59,7 @@ def overlay() -> Overlay:
     view = offscreen(Overlay(HOTKEYS["pause"]))
     view.start(TASK)
     view.set_note("Found the export in Downloads. Opening Outlook to start a new message.")
-    view.set_action("Clicking “New Email”")
+    view.set_action("Clicking button “New Email”")
     return view
 
 
@@ -72,32 +72,6 @@ def settings_dialog(provider: str) -> SettingsDialog:
     return dialog
 
 
-def hero(bar: QPixmap, bubble: QPixmap) -> QPixmap:
-    """The command bar and the status bubble on a plain backdrop, the way they sit on a desktop."""
-    width, height = 1200, 560
-    ratio = max(bar.devicePixelRatio(), bubble.devicePixelRatio())
-    image = QPixmap(round(width * ratio), round(height * ratio))
-    image.setDevicePixelRatio(ratio)
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.Antialiasing)
-    gradient = QLinearGradient(0, 0, width, height)
-    gradient.setColorAt(0, QColor("#1d2b44"))
-    gradient.setColorAt(1, QColor("#3a2f52"))
-    painter.fillRect(QRect(0, 0, width, height), gradient)
-    bar_size, bubble_size = bar.deviceIndependentSize(), bubble.deviceIndependentSize()
-    painter.drawPixmap(QPoint(round(width - bar_size.width()) // 2, 70), bar)
-    painter.drawPixmap(QPoint(round(width - bubble_size.width() - 32),
-                              round(height - bubble_size.height() - 32)), bubble)
-    painter.setPen(QColor(255, 255, 255, 150))
-    font = QFont(painter.font())
-    font.setPointSize(10)
-    painter.setFont(font)
-    painter.drawText(QRect(32, height - 52, 600, 24), Qt.AlignLeft | Qt.AlignVCenter,
-                     "Command bar (Ctrl+Alt+Space) and the live status bubble")
-    painter.end()
-    return image
-
-
 def main() -> None:
     app = QApplication(sys.argv)
     app.setWindowIcon(theme.app_icon())
@@ -106,7 +80,6 @@ def main() -> None:
     bar = grab(command_bar())
     bubble = grab(overlay())
     shots = {
-        "hero.png": hero(bar, bubble),
         "command-bar.png": bar,
         "status-bubble.png": bubble,
         "confirm.png": grab(offscreen(ConfirmDialog("Click “Send” in Outlook to email sales-export.xlsx to Priya."))),

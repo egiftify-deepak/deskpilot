@@ -6,7 +6,9 @@
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
 
-![The DeskPilot command bar with a task typed in, and the status bubble reporting what DeskPilot is doing](docs/screenshots/hero.png)
+![Animated walkthrough: a task is typed into the DeskPilot command bar; the status bubble reports each step while DeskPilot finds a sales export and opens Outlook; a dialog asks before clicking Send; the bubble shows Done](docs/demo.gif)
+
+<sub>An animated walkthrough rendered from DeskPilot's own windows by `tools/demo_gif.py`, not a screen recording.</sub>
 
 Control your Windows PC by voice or text. Press a shortcut, say or type what you want —
 *"open last week's sales export and email it to Priya"* — and DeskPilot does it on your
@@ -53,8 +55,8 @@ Windows UI Automation fast path, and it pauses the moment you touch the mouse.
 | ![Settings with Claude selected: Sign in with browser, API key and mode](docs/screenshots/settings-claude.png) | ![Settings with ChatGPT selected: Sign in with ChatGPT, API key and model](docs/screenshots/settings-chatgpt.png) |
 | **Claude** — sign in with your browser or use an API key | **ChatGPT** — sign in with your ChatGPT plan or use an API key |
 
-The screenshots are rendered from the app's own windows by `tools/screenshots.py`; run it again
-after changing the UI.
+The screenshots and the walkthrough at the top are rendered from the app's own windows by
+`tools/screenshots.py` and `tools/demo_gif.py`; run them again after changing the UI.
 
 ## Requirements
 
