@@ -1,10 +1,11 @@
-"""Mouse and keyboard output through SendInput. Coordinates are physical pixels."""
+"""Inputs for Windows: mouse and keyboard output through SendInput, in physical pixels."""
 
 from __future__ import annotations
 
 import time
 
-from . import keys, winapi
+from ... import keys
+from . import winapi
 from .winapi import (
     KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP,
@@ -128,6 +129,9 @@ class InputController:
 
     def release_keys(self, vks: list[int]) -> None:
         self._release(vks)
+
+    def cursor_position(self) -> tuple[int, int]:
+        return winapi.get_cursor_pos()
 
     def type_text(self, text: str) -> None:
         for index, ch in enumerate(text):

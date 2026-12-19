@@ -7,8 +7,8 @@ import logging
 import sys
 import threading
 
-from . import winapi
 from .config import MODES, PROVIDERS, Settings
+from .platforms import UnsupportedPlatform, current
 
 
 class ConsoleListener:
@@ -33,7 +33,6 @@ class ConsoleListener:
 def run_console(task: str, mode: str | None, provider: str | None) -> int:
     from .control import RunControl
     from .factory import run_with_friendly_errors
-    from .safety import SafetyMonitor
 
     settings = Settings.load()
     if mode:
@@ -66,11 +65,13 @@ def run_console(task: str, mode: str | None, provider: str | None) -> int:
     if problem:
         print(problem)
         return 1
-    monitor = SafetyMonitor(control)
+    platform = current()
+    monitor = platform.input_monitor(control)
     monitor.start()
     try:
         print(f"▶ {task}  ({label}; Esc twice to stop)")
-        result = run_with_friendly_errors(settings, control, ConsoleListener(), task)
+        with platform.worker_context():
+            result = run_with_friendly_errors(settings, control, ConsoleListener(), task)
     finally:
         monitor.stop()
     print(f"\n■ {result.status}: {result.summary}")
@@ -101,10 +102,12 @@ def main() -> int:
 
         return app_main()
     logging.basicConfig(level=logging.WARNING)
-    if not winapi.IS_WINDOWS:
-        print("DeskPilot runs on Windows only.", file=sys.stderr)
+    try:
+        platform = current()
+    except UnsupportedPlatform as exc:
+        print(exc, file=sys.stderr)
         return 1
-    winapi.enable_dpi_awareness()
+    platform.prepare_process()
     return run_console(args.task, args.mode, args.provider)
 
 

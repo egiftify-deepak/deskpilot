@@ -6,18 +6,19 @@ from .agent import Agent, AnthropicTransport, RunResult
 from .config import PROVIDER_SHORT_NAMES, Settings, get_api_key, has_credentials
 from .control import RunControl
 from .executor import ComputerExecutor
-from .input_control import InputController
+from .platforms import current
 from .safety import ActionGuard
 from .screen import Screen
-from .uia import UIAInspector
 
 
 def build_agent(settings: Settings, control: RunControl, listener) -> Agent:
-    """Must be called on the thread that will run the agent (UI Automation is per thread)."""
-    screen = Screen(settings.screenshot_long_edge)
+    """Must be called on the thread that will run the agent (the inspector is per thread),
+    inside the platform's worker_context()."""
+    platform = current()
+    screen = Screen(settings.screenshot_long_edge, platform.screen_source())
     screen.refresh_geometry()
-    executor = ComputerExecutor(screen, InputController(), control)
-    inspector = UIAInspector()
+    executor = ComputerExecutor(screen, platform.inputs(), control)
+    inspector = platform.inspector()
     guard = ActionGuard(inspector.element_at, inspector.focused_element,
                         lambda x, y: screen.geometry.to_physical(x, y))
     common = dict(settings=settings, executor=executor, control=control, listener=listener,

@@ -1,4 +1,4 @@
-"""Global hotkeys through RegisterHotKey (no always-on keyboard hook)."""
+"""The HotkeyService for Windows: global shortcuts through RegisterHotKey (no always-on keyboard hook)."""
 
 from __future__ import annotations
 
@@ -7,38 +7,39 @@ import logging
 import threading
 import time
 from ctypes import wintypes
-from dataclasses import dataclass
 from typing import Callable
 
+from ... import keys
+from ..base import Hotkey
 from . import winapi
 
 log = logging.getLogger(__name__)
 
-VK_SPACE = 0x20
-VK_V = 0x56
-VK_P = 0x50
-
-
-@dataclass
-class Hotkey:
-    label: str
-    modifiers: int
-    vk: int
-    on_press: Callable[[], None]
-    # For push-to-talk: called when the main key is released.
-    on_release: Callable[[], None] | None = None
-
-
-DEFAULT_LABELS = {
-    "command": "Ctrl+Alt+Space",
-    "voice": "Ctrl+Alt+V (hold)",
-    "pause": "Ctrl+Alt+P",
+_MOD_FLAGS = {
+    keys.VK_CONTROL: winapi.MOD_CONTROL, 0xA2: winapi.MOD_CONTROL, 0xA3: winapi.MOD_CONTROL,
+    keys.VK_MENU: winapi.MOD_ALT, 0xA4: winapi.MOD_ALT, 0xA5: winapi.MOD_ALT,
+    keys.VK_SHIFT: winapi.MOD_SHIFT, 0xA0: winapi.MOD_SHIFT, 0xA1: winapi.MOD_SHIFT,
+    keys.VK_LWIN: winapi.MOD_WIN, 0x5C: winapi.MOD_WIN,
 }
+
+
+def split_combo(combo: str) -> tuple[int, int]:
+    """'ctrl+alt+space' -> (MOD_CONTROL | MOD_ALT, VK_SPACE): RegisterHotKey's modifiers and key."""
+    modifiers, main = 0, []
+    for vk in keys.parse_combo(combo):
+        if vk in _MOD_FLAGS:
+            modifiers |= _MOD_FLAGS[vk]
+        else:
+            main.append(vk)
+    if len(main) != 1:
+        raise ValueError(f"A hotkey needs exactly one key besides the modifiers, got {combo!r}")
+    return modifiers, main[0]
 
 
 class HotkeyThread:
     def __init__(self, hotkeys: list[Hotkey]):
         self._hotkeys = hotkeys
+        self._keys = [split_combo(hotkey.combo) for hotkey in hotkeys]
         self._thread: threading.Thread | None = None
         self._thread_id = 0
         self._ready = threading.Event()
@@ -59,8 +60,8 @@ class HotkeyThread:
         user32 = winapi.user32
         self._thread_id = winapi.kernel32.GetCurrentThreadId()
         registered = []
-        for index, hotkey in enumerate(self._hotkeys, start=1):
-            if user32.RegisterHotKey(None, index, hotkey.modifiers | winapi.MOD_NOREPEAT, hotkey.vk):
+        for index, (hotkey, (modifiers, vk)) in enumerate(zip(self._hotkeys, self._keys), start=1):
+            if user32.RegisterHotKey(None, index, modifiers | winapi.MOD_NOREPEAT, vk):
                 registered.append(index)
             else:
                 self.failed.append(hotkey.label)
@@ -74,11 +75,11 @@ class HotkeyThread:
                 index = int(msg.wParam)
                 if not 1 <= index <= len(self._hotkeys):
                     continue
-                hotkey = self._hotkeys[index - 1]
+                hotkey, vk = self._hotkeys[index - 1], self._keys[index - 1][1]
                 self._safe(hotkey.on_press)
                 if hotkey.on_release:
                     # RegisterHotKey reports only the press; poll for the release.
-                    while winapi.key_is_down(hotkey.vk):
+                    while winapi.key_is_down(vk):
                         time.sleep(0.03)
                     self._safe(hotkey.on_release)
         finally:

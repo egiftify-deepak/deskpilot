@@ -1,8 +1,9 @@
-"""Key names in Claude's key/hold_key actions (xdotool style) mapped to Windows virtual keys."""
+"""Key names in Claude's key/hold_key actions (xdotool style) mapped to Windows virtual keys.
+
+Windows virtual-key codes are DeskPilot's key codes on every platform (see platforms/base.py).
+"""
 
 from __future__ import annotations
-
-from . import winapi
 
 VK_SHIFT = 0x10
 VK_CONTROL = 0x11
@@ -49,7 +50,7 @@ _NAMES: dict[str, int] = {
 _NAMES.update({f"f{i}": 0x6F + i for i in range(1, 25)})
 _NAMES.update({f"kp_{i}": 0x60 + i for i in range(10)})
 
-# US-layout fallback for punctuation when VkKeyScanW is unavailable (tests, other OSes).
+# US-layout fallback for punctuation the platform can't map (tests, other layouts).
 _US_PUNCT: dict[str, tuple[int, bool]] = {
     "-": (0xBD, False), "_": (0xBD, True), "=": (0xBB, False), "+": (0xBB, True),
     "[": (0xDB, False), "{": (0xDB, True), "]": (0xDD, False), "}": (0xDD, True),
@@ -80,7 +81,7 @@ def _char_key(ch: str) -> list[int]:
         return [ord(ch.upper())]
     if ch.isdigit() and ch.isascii():
         return [ord(ch)]
-    native = winapi.vk_for_char(ch)
+    native = _layout_key(ch)
     if native is not None:
         vk, shift = native
         return [VK_SHIFT, vk] if shift else [vk]
@@ -88,6 +89,15 @@ def _char_key(ch: str) -> list[int]:
         vk, shift = _US_PUNCT[ch]
         return [VK_SHIFT, vk] if shift else [vk]
     raise KeyError(f"Unknown key: {ch!r}")
+
+
+def _layout_key(ch: str) -> tuple[int, bool] | None:
+    from .platforms import UnsupportedPlatform, current
+
+    try:
+        return current().key_for_char(ch)
+    except UnsupportedPlatform:
+        return None
 
 
 def parse_combo(text: str) -> list[int]:

@@ -1,17 +1,12 @@
-"""Windows UI Automation: named controls in the foreground window.
-
-Reading the accessibility tree is far cheaper than a screenshot, so the agent can
-find "the Send button" by name instead of by looking at pixels.
-"""
+"""The Inspector for Windows: named controls in the foreground window, through UI Automation."""
 
 from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
 
-from .safety import ElementInfo
-from .screen import Geometry
+from ...elements import UIElement
+from ...safety import ElementInfo
 
 log = logging.getLogger(__name__)
 
@@ -20,21 +15,6 @@ INTERACTIVE = {
     "RadioButtonControl", "MenuItemControl", "HyperlinkControl", "ListItemControl", "TabItemControl",
     "TreeItemControl", "DataItemControl", "SliderControl", "SpinnerControl", "DocumentControl",
 }
-
-
-@dataclass(frozen=True)
-class UIElement:
-    id: int
-    name: str
-    control_type: str
-    left: int
-    top: int
-    right: int
-    bottom: int
-
-    @property
-    def center(self) -> tuple[int, int]:
-        return (self.left + self.right) // 2, (self.top + self.bottom) // 2
 
 
 class UIAInspector:
@@ -95,22 +75,3 @@ class UIAInspector:
         if control is None:
             return None
         return ElementInfo(control.Name or "", control.ControlTypeName or "")
-
-
-def format_elements(title: str, elements: list[UIElement], geometry: Geometry, norm1000: bool = False) -> str:
-    if not elements:
-        return f"Window “{title}”: no named interactive controls found. Take a screenshot instead."
-    space = "0-1000 relative coordinates" if norm1000 else "screenshot pixels"
-    lines = [f"Window “{title}” — controls on the primary screen (centers in {space}):"]
-    for e in elements:
-        px, py = e.center
-        if not (geometry.left <= px < geometry.left + geometry.phys_width
-                and geometry.top <= py < geometry.top + geometry.phys_height):
-            continue  # only the primary monitor is captured
-        cx, cy = geometry.to_model(px, py)
-        if norm1000:
-            cx, cy = round(cx * 1000 / geometry.width), round(cy * 1000 / geometry.height)
-        kind = e.control_type.replace("Control", "")
-        label = e.name or "(no name)"
-        lines.append(f"[{e.id}] {kind} '{label}' center=({cx}, {cy})")
-    return "\n".join(lines)

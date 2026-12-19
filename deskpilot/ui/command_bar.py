@@ -6,7 +6,7 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget
 
-from .. import winapi
+from ..platforms import current
 from . import theme
 
 
@@ -84,7 +84,7 @@ class CommandBar(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        winapi.exclude_from_capture(int(self.winId()))
+        current().exclude_from_capture(int(self.winId()))
 
     def set_listening(self, listening: bool, message: str = "") -> None:
         self.mic.blockSignals(True)

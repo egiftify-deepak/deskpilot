@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .. import winapi
+from ..platforms import current
 from . import theme
 
 
@@ -71,7 +71,7 @@ class Overlay(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        winapi.exclude_from_capture(int(self.winId()))
+        current().exclude_from_capture(int(self.winId()))
         self._place()
 
     def _place(self) -> None:

@@ -5,16 +5,18 @@ from __future__ import annotations
 import logging
 import sys
 
-from . import winapi
 from .config import config_dir
+from .platforms import UnsupportedPlatform, current
 
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    if not winapi.IS_WINDOWS:
-        print("DeskPilot runs on Windows only.", file=sys.stderr)
+    try:
+        platform = current()
+    except UnsupportedPlatform as exc:
+        print(exc, file=sys.stderr)
         return 1
-    winapi.enable_dpi_awareness()
+    platform.prepare_process()
 
     from PySide6.QtCore import QLockFile
     from PySide6.QtWidgets import QApplication, QMessageBox

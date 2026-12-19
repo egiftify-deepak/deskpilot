@@ -433,7 +433,7 @@ class FunctionAgent(Agent):
         return changed, wants_screenshot
 
     def _list_ui_elements(self, inp: dict) -> ToolOutput:
-        from .uia import format_elements
+        from .elements import format_elements
 
         self.listener.on_action("Reading the window's controls")
         title, elements = self.inspector.list_elements()

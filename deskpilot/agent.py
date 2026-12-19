@@ -18,7 +18,8 @@ from .config import ModeSpec, Settings
 from .control import RunControl, StopRequested
 from .executor import COMPUTER_ACTIONS, ComputerExecutor, ToolOutput
 from .safety import ActionGuard
-from .uia import UIAInspector, format_elements
+from .elements import format_elements
+from .platforms.base import Inspector
 
 log = logging.getLogger(__name__)
 
@@ -173,7 +174,7 @@ class Agent:
         executor: ComputerExecutor,
         control: RunControl,
         listener: AgentListener,
-        inspector: UIAInspector | None = None,
+        inspector: Inspector | None = None,
         guard: ActionGuard | None = None,
         opener=None,
     ):

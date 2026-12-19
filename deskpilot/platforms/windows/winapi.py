@@ -1,7 +1,7 @@
 """Thin ctypes bindings for the Win32 calls DeskPilot needs.
 
 Every input event DeskPilot injects carries DESKPILOT_TAG in dwExtraInfo, so the
-low-level hooks in safety.py can tell the agent's input from the user's.
+low-level hooks in monitor.py can tell the agent's input from the user's.
 """
 
 from __future__ import annotations

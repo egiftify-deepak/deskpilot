@@ -19,6 +19,7 @@ from deskpilot.chatgpt_auth import (
     authorize_url,
     pkce_pair,
 )
+from deskpilot.platforms import IS_WINDOWS
 
 
 def plain_store(tmp_path):
@@ -131,7 +132,8 @@ def test_sign_out_keeps_client_id(tmp_path):
     assert store.load().client_id == "oaiapp_1" and not store.load().signed_in
 
 
-def test_dpapi_store_round_trip(tmp_path):
+@pytest.mark.skipif(not IS_WINDOWS, reason="uses the platform's real encryption (DPAPI)")
+def test_platform_store_round_trip(tmp_path):
     store = SessionStore(tmp_path / "real.bin")
     store.save(ChatGPTSession(client_id="c", access_token="secret-token", plan_enabled=True))
     assert b"secret-token" not in (tmp_path / "real.bin").read_bytes()

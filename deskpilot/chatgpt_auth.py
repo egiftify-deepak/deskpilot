@@ -8,14 +8,13 @@ instead of an API key. Flow (developers.openai.com/siwc/token-sharing-open-sourc
   stable ext_agent_host_id; the callback returns the issued client_id, which is reused.
 - Tokens: access token (1 hour) and a rotating refresh token (30 days).
 
-Tokens are kept in a file encrypted with Windows DPAPI (readable only by this Windows
-user); they are never logged.
+Tokens are kept in a file encrypted by the platform so only this user can read it (DPAPI
+on Windows); they are never logged.
 """
 
 from __future__ import annotations
 
 import base64
-import ctypes
 import hashlib
 import http.server
 import json
@@ -26,11 +25,11 @@ import threading
 import time
 import urllib.parse
 import webbrowser
-from ctypes import wintypes
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .config import config_dir
+from .platforms import current
 
 log = logging.getLogger(__name__)
 
@@ -70,35 +69,12 @@ class ChatGPTSession:
         return bool(self.refresh_token or (self.access_token and self.expires_at > time.time()))
 
 
-# ---- storage (DPAPI) --------------------------------------------------------------
-class _Blob(ctypes.Structure):
-    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
-
-
-def _dpapi(data: bytes, protect: bool) -> bytes:
-    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    buffer = ctypes.create_string_buffer(data, len(data))
-    blob_in = _Blob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char)))
-    blob_out = _Blob()
-    fn = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
-    if protect:
-        ok = fn(ctypes.byref(blob_in), "DeskPilot ChatGPT session", None, None, None, 0, ctypes.byref(blob_out))
-    else:
-        ok = fn(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
-    if not ok:
-        raise OSError(ctypes.get_last_error(), "Windows could not protect the ChatGPT session")
-    try:
-        return ctypes.string_at(blob_out.pbData, blob_out.cbData)
-    finally:
-        kernel32.LocalFree(blob_out.pbData)
-
-
+# ---- storage ---------------------------------------------------------------------------
 class SessionStore:
     def __init__(self, path: Path | None = None, protect=None, unprotect=None):
         self.path = path or (config_dir() / "chatgpt_session.bin")
-        self._protect = protect or (lambda b: _dpapi(b, True))
-        self._unprotect = unprotect or (lambda b: _dpapi(b, False))
+        self._protect = protect or (lambda b: current().protect(b, "DeskPilot ChatGPT session"))
+        self._unprotect = unprotect or (lambda b: current().unprotect(b))
 
     def load(self) -> ChatGPTSession:
         try:

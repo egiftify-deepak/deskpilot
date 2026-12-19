@@ -197,9 +197,11 @@ in the current task. Nothing is sent when no task is running.
 | `factory.py` | Builds the agent for the selected provider; readiness checks; plain-language errors |
 | `executor.py` | The 17 computer actions (click, type, key, scroll, drag, zoom, screenshot, …) |
 | `screen.py` | Primary-monitor capture, sized to Claude's image limits; coordinate mapping |
-| `uia.py` | UI Automation: named controls of the foreground window |
-| `input_control.py`, `keys.py`, `winapi.py` | `SendInput` with a tag on every event; key-name mapping |
-| `safety.py` | Consequential-click check; low-level hooks for take-over and double-Esc stop |
+| `elements.py` | The list of named controls the model reads, from any platform's inspector |
+| `keys.py` | Key names (xdotool and OpenAI style) to key codes |
+| `safety.py` | Consequential-click check |
+| `platforms/` | Everything that touches the operating system, behind one interface (`platforms/base.py`) |
+| `platforms/windows/` | `SendInput` with a tag on every event, `mss` screenshots, UI Automation, low-level hooks for take-over and double-Esc stop, `RegisterHotKey`, DPAPI |
 | `control.py` | Pause / resume / stop state shared by the agent, the UI and the hooks |
 | `controller.py`, `ui/` | Tray, command bar, status bubble, dialogs (PySide6) |
 | `voice.py` | Push-to-talk with faster-whisper; spoken replies with Windows SAPI |

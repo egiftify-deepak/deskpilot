@@ -138,9 +138,7 @@ class ComputerExecutor:
         return self._touched()
 
     def _do_cursor_position(self, inp: dict) -> ToolOutput:
-        from . import winapi
-
-        x, y = self.screen.geometry.to_model(*winapi.get_cursor_pos())
+        x, y = self.screen.geometry.to_model(*self.inputs.cursor_position())
         return ToolOutput(f"X={x}, Y={y}")
 
     def _do_scroll(self, inp: dict) -> ToolOutput:

@@ -9,13 +9,11 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
 
-from . import winapi
 from .agent import RunResult
 from .config import PROVIDERS, Settings
 from .control import RunControl
 from .factory import readiness_problem, run_with_friendly_errors
-from .hotkeys import DEFAULT_LABELS, VK_P, VK_SPACE, VK_V, Hotkey, HotkeyThread
-from .safety import SafetyMonitor
+from .platforms import Hotkey, current
 from .ui import theme
 from .ui.command_bar import CommandBar
 from .ui.dialogs import ConfirmDialog, LogWindow, SettingsDialog
@@ -80,6 +78,8 @@ class Controller(QObject):
     def __init__(self, app: QApplication):
         super().__init__()
         self.app = app
+        self.platform = current()
+        self.labels = self.platform.hotkey_labels
         self._first_run = not Settings.path().exists()
         self.settings = Settings.load()
         if self._first_run:
@@ -90,13 +90,13 @@ class Controller(QObject):
         self._confirm_result = False
         self._transcribing = False
 
-        self.bar = CommandBar(DEFAULT_LABELS["command"], DEFAULT_LABELS["voice"])
-        self.overlay = Overlay(DEFAULT_LABELS["pause"])
+        self.bar = CommandBar(self.labels["command"], self.labels["voice"])
+        self.overlay = Overlay(self.labels["pause"])
         self.log_window = LogWindow()
         self.voice = VoiceInput(self.settings.whisper_model)
 
         self.tray = QSystemTrayIcon(theme.app_icon(), self)
-        self.tray.setToolTip(f"DeskPilot — {DEFAULT_LABELS['command']} for a new task")
+        self.tray.setToolTip(f"DeskPilot — {self.labels['command']} for a new task")
         menu = QMenu()
         menu.addAction("New task…", self.open_bar)
         self.stop_action = menu.addAction("Stop task", self.stop_task)
@@ -139,11 +139,11 @@ class Controller(QObject):
         self.toggle_pause_sig.connect(lambda: self.control and self.control.toggle_pause())
         self.transcript_sig.connect(self._on_transcript)
 
-        mods = winapi.MOD_CONTROL | winapi.MOD_ALT
-        self.hotkeys = HotkeyThread([
-            Hotkey(DEFAULT_LABELS["command"], mods, VK_SPACE, self.show_bar_sig.emit),
-            Hotkey(DEFAULT_LABELS["voice"], mods, VK_V, self.voice_start_sig.emit, self.voice_stop_sig.emit),
-            Hotkey(DEFAULT_LABELS["pause"], mods, VK_P, self.toggle_pause_sig.emit),
+        spec = self.platform.hotkeys_spec
+        self.hotkeys = self.platform.hotkeys([
+            Hotkey(spec["command"][1], spec["command"][0], self.show_bar_sig.emit),
+            Hotkey(spec["voice"][1], spec["voice"][0], self.voice_start_sig.emit, self.voice_stop_sig.emit),
+            Hotkey(spec["pause"][1], spec["pause"][0], self.toggle_pause_sig.emit),
         ])
 
     # ---- lifecycle -------------------------------------------------------------
@@ -154,7 +154,7 @@ class Controller(QObject):
             self.tray.showMessage("DeskPilot", "Another app already uses: " + ", ".join(self.hotkeys.failed)
                                   + ". Use the tray icon instead.", QSystemTrayIcon.Warning)
         else:
-            self.tray.showMessage("DeskPilot is ready", f"Press {DEFAULT_LABELS['command']} and tell it what to do.")
+            self.tray.showMessage("DeskPilot is ready", f"Press {self.labels['command']} and tell it what to do.")
         if self.settings.voice_enabled and VoiceInput.available():
             self.voice.preload()
         if self._first_run:
@@ -194,12 +194,10 @@ class Controller(QObject):
             self.control.stop()
 
     def _run_task(self, task: str, control: RunControl) -> None:
-        monitor = SafetyMonitor(control)
+        monitor = self.platform.input_monitor(control)
         monitor.start()
         try:
-            import uiautomation
-
-            with uiautomation.UIAutomationInitializerInThread():
+            with self.platform.worker_context():
                 result = self._run_agent(task, control)
         except Exception as exc:
             log.exception("Task failed")
@@ -307,7 +305,7 @@ class Controller(QObject):
 
     # ---- windows -------------------------------------------------------------------
     def open_settings(self, first_run: bool = False) -> None:
-        dialog = SettingsDialog(self.settings, DEFAULT_LABELS)
+        dialog = SettingsDialog(self.settings, self.labels)
         if first_run:
             dialog.setWindowTitle("Welcome to DeskPilot — choose your AI")
         if dialog.exec() == QDialog.Accepted:

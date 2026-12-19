@@ -70,26 +70,28 @@ class Shot:
 
 
 class Screen:
-    """Primary-monitor capture. mss objects are per-thread, so each call opens its own."""
+    """Primary-monitor capture through the platform's ScreenSource."""
 
-    def __init__(self, long_edge: int = 1280):
+    def __init__(self, long_edge: int = 1280, source=None):
         self.long_edge = long_edge
+        self._source = source
         self._lock = threading.Lock()
         self._geometry: Geometry | None = None
 
-    def _monitor(self, sct) -> dict:
-        return sct.monitors[1]  # [0] is the whole virtual desktop, [1] the primary monitor
+    @property
+    def source(self):
+        if self._source is None:
+            from .platforms import current
+
+            self._source = current().screen_source()
+        return self._source
 
     def refresh_geometry(self) -> Geometry:
-        import mss
+        return self._set_geometry(self.source.primary_monitor())
 
-        with mss.mss() as sct:
-            mon = self._monitor(sct)
-        return self._set_geometry(mon)
-
-    def _set_geometry(self, mon: dict) -> Geometry:
-        w, h = target_size(mon["width"], mon["height"], self.long_edge)
-        geometry = Geometry(mon["left"], mon["top"], mon["width"], mon["height"], w, h)
+    def _set_geometry(self, mon) -> Geometry:
+        w, h = target_size(mon.width, mon.height, self.long_edge)
+        geometry = Geometry(mon.left, mon.top, mon.width, mon.height, w, h)
         with self._lock:
             self._geometry = geometry
         return geometry
@@ -101,21 +103,17 @@ class Screen:
         return geometry or self.refresh_geometry()
 
     def capture(self) -> Shot:
-        import mss
         from PIL import Image
 
-        with mss.mss() as sct:
-            mon = self._monitor(sct)
-            raw = sct.grab(mon)
+        mon = self.source.primary_monitor()
+        image = self.source.grab(mon.left, mon.top, mon.width, mon.height)
         geometry = self._set_geometry(mon)
-        image = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
         if image.size != (geometry.width, geometry.height):
             image = image.resize((geometry.width, geometry.height), Image.Resampling.LANCZOS)
         return Shot(_encode_png(image), "image/png", geometry.width, geometry.height)
 
     def zoom(self, region: list[float]) -> Shot:
         """Capture [x0, y0, x1, y1] (screenshot space) at full physical resolution."""
-        import mss
         from PIL import Image
 
         if not isinstance(region, (list, tuple)) or len(region) != 4:
@@ -127,9 +125,7 @@ class Screen:
         top, bottom = sorted((y0, y1))
         if right - left < 2 or bottom - top < 2:
             raise ValueError("zoom region is too small")
-        with mss.mss() as sct:
-            raw = sct.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
-        image = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+        image = self.source.grab(left, top, right - left, bottom - top)
         w, h = target_size(image.width, image.height, MAX_LONG_EDGE)
         if (w, h) != image.size:
             image = image.resize((w, h), Image.Resampling.LANCZOS)
